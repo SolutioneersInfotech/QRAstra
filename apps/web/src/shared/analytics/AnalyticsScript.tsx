@@ -1,20 +1,23 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { siteConfig } from '@/lib/site';
 import { useConsent } from '@/shared/consent/ConsentProvider';
+import { readStoredConsent } from '@/shared/consent/consentManager';
 
 declare global {
   interface Window {
     dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
+    [key: `ga-disable-${string}`]: boolean | undefined;
   }
 }
 
 /**
  * Privacy-conscious event tracker.
- * NEVER transmits raw QR payloads, Wi-Fi passwords, UPI IDs, contact details, scanned text, or filenames.
+ * Enforces explicit user analytics consent on every call (including after withdrawal)
+ * and NEVER transmits raw QR payloads, Wi-Fi passwords, UPI IDs, contact details, scanned text, or filenames.
  */
 export function trackToolEvent(
   eventName: 'tool_used' | 'export_downloaded' | 'scan_success',
@@ -22,6 +25,9 @@ export function trackToolEvent(
 ): void {
   if (typeof window === 'undefined') return;
   if (!siteConfig.analyticsEnabled || typeof window.gtag !== 'function') return;
+  const consent = readStoredConsent();
+  if (!consent.decided || !consent.analytics) return;
+
   window.gtag('event', eventName, {
     tool_slug: params.tool,
     export_format: params.format,
@@ -32,6 +38,7 @@ export function trackToolEvent(
 export function AnalyticsScript() {
   const pathname = usePathname();
   const { consent } = useConsent();
+  const lastTrackedPathRef = useRef<string | null>(null);
 
   const shouldLoad =
     siteConfig.analyticsEnabled &&
@@ -40,7 +47,14 @@ export function AnalyticsScript() {
     consent.analytics;
 
   useEffect(() => {
-    if (!shouldLoad) return;
+    if (!siteConfig.gaMeasurementId || typeof window === 'undefined') return;
+    window[`ga-disable-${siteConfig.gaMeasurementId}`] = !shouldLoad;
+
+    if (!shouldLoad) {
+      lastTrackedPathRef.current = null;
+      return;
+    }
+
     const scriptId = 'qrastra-gtag-loader';
     if (!document.getElementById(scriptId)) {
       window.dataLayer = window.dataLayer || [];
@@ -48,7 +62,10 @@ export function AnalyticsScript() {
         window.dataLayer!.push(args);
       };
       window.gtag('js', new Date());
-      window.gtag('config', siteConfig.gaMeasurementId, { anonymize_ip: true });
+      window.gtag('config', siteConfig.gaMeasurementId, {
+        anonymize_ip: true,
+        send_page_view: false,
+      });
 
       const script = document.createElement('script');
       script.id = scriptId;
@@ -60,6 +77,8 @@ export function AnalyticsScript() {
 
   useEffect(() => {
     if (!shouldLoad || typeof window.gtag !== 'function') return;
+    if (lastTrackedPathRef.current === pathname) return;
+    lastTrackedPathRef.current = pathname;
     window.gtag('event', 'page_view', { page_path: pathname });
   }, [pathname, shouldLoad]);
 

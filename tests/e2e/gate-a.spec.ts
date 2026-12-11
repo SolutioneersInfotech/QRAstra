@@ -99,4 +99,73 @@ test.describe('QRAstra Gate A Static MVP Browser Verification', () => {
     await expect(page.getByRole('button', { name: 'Download SVG' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
   });
+
+  test('exports actual SVG, PNG, JPG, and PDF files for customized and UPI QR codes', async ({ page }) => {
+    await page.goto('/upi-qr-code-generator/');
+    await page.getByLabel('UPI ID (VPA)').fill('merchant@okaxis');
+    await page.getByLabel('Payee Name').fill('Solutioneers');
+    await expect(page.getByText('Local decode check passed')).toBeVisible({ timeout: 10000 });
+
+    // Customize QR style
+    await page.getByRole('button', { name: /Colors, Shapes & Center Logo/i }).click();
+    await page.getByLabel('Module Shape').selectOption('rounded');
+    await page.getByLabel('Eye Frame').selectOption('rounded');
+    await expect(page.getByText('Local decode check passed')).toBeVisible({ timeout: 10000 });
+
+    for (const [label, ext] of [
+      ['Download SVG', '.svg'],
+      ['Download PNG', '.png'],
+      ['Download JPG', '.jpg'],
+      ['Download PDF', '.pdf'],
+    ] as const) {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: label }).click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(new RegExp(`\\${ext}$`));
+    }
+  });
+
+  test('ScannerStudio stops late-arriving camera stream when switching back to upload mode', async ({ page }) => {
+    await page.addInitScript(() => {
+      let stopped = false;
+      (window as unknown as { __cameraTrackStopped: () => boolean }).__cameraTrackStopped = () => stopped;
+      (window as unknown as { __resolveStream?: (s: unknown) => void }).__resolveStream = undefined;
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: () =>
+            new Promise((resolve) => {
+              (window as unknown as { __resolveStream: (s: unknown) => void }).__resolveStream = () =>
+                resolve({
+                  getTracks: () => [
+                    {
+                      stop: () => {
+                        stopped = true;
+                      },
+                    },
+                  ],
+                });
+            }),
+        },
+      });
+    });
+
+    await page.goto('/qr-code-scanner/');
+    await page.getByRole('button', { name: 'Camera Scan' }).click();
+    await page.getByRole('button', { name: 'Start Camera' }).click();
+    await expect(page.getByRole('button', { name: 'Starting Camera...' })).toBeDisabled();
+
+    // Switch back to Upload Image while getUserMedia is still pending
+    await page.getByRole('button', { name: 'Upload Image' }).click();
+
+    // Now resolve the late-arriving permission request and verify track.stop() is called immediately
+    const wasStopped = await page.evaluate(() => {
+      const w = window as unknown as { __resolveStream: () => void; __cameraTrackStopped: () => boolean };
+      w.__resolveStream();
+      return new Promise<boolean>((r) => setTimeout(() => r(w.__cameraTrackStopped()), 50));
+    });
+    expect(wasStopped).toBe(true);
+  });
 });
