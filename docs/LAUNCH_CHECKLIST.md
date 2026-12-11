@@ -2,6 +2,7 @@
 
 ## Automated Pre-Launch Verification (Completed)
 - [x] Root lockfile (`package-lock.json`) synchronized with all workspace manifests (`drizzle-orm@0.45.4`, `jspdf@4.2.1`) using Node 22 / npm 10.9.0.
+- [x] `npm audit --omit=dev --audit-level=high` passed with **0 vulnerabilities** (`postcss@^8.5.35` override, `zod@^4.6.7`, `jspdf@^4.2.1`, `drizzle-orm@^0.45.4`).
 - [x] `npm run lint` passed with 0 errors and 0 warnings.
 - [x] `npm run typecheck` passed across all 5 packages, `apps/api`, `apps/redirect`, and `apps/web`.
 - [x] `npm test` passed (`3` test files, `18` tests), covering 4-module quiet zones, UPI & customized QR rendering, scanner limits/camera cleanup, and link-engine security.
