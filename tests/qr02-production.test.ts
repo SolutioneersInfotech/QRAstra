@@ -124,4 +124,28 @@ describe('QR-02 Production Hardening: Quiet Zone, Customization, Payloads & Scan
     expect(stopA).toHaveBeenCalledTimes(1);
     expect(stopB).toHaveBeenCalledTimes(1);
   });
+
+  it('generates valid UPI QR SVG with 4-module quiet zone and customized gradient/shapes', () => {
+    const upi = buildUpiPayload({
+      vpa: 'qrastra@icici',
+      name: 'Solutioneers',
+      amount: '250.50',
+      note: 'Invoice 42',
+      currency: 'INR',
+    });
+    expect(upi.errors).toEqual({});
+    expect(upi.value).toBe('upi://pay?pa=qrastra%40icici&cu=INR&pn=Solutioneers&am=250.50&tn=Invoice+42');
+
+    const rendered = renderStyledQrSvg(upi.value, {
+      fg: '#0f172a',
+      bg: '#ffffff',
+      dotShape: 'rounded',
+      eyeFrame: 'circle',
+      eyeBall: 'circle',
+      gradient: { enabled: true, type: 'linear', color2: '#4f46e5', rotation: 45 },
+      margin: 2,
+    });
+    expect(rendered.svg).toContain(`viewBox="0 0 ${rendered.moduleCount + 8} ${rendered.moduleCount + 8}"`);
+    expect(rendered.svg).toContain('<linearGradient');
+  });
 });

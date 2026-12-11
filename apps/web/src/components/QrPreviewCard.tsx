@@ -17,6 +17,7 @@ import { decodeQrFromRgba } from '@qrastra/scanner';
 import { trackToolEvent } from '@/shared/analytics/AnalyticsScript';
 
 interface RenderedArtifact {
+  configKey: string;
   svg: string;
   svgPreviewUrl: string;
   verifiedDecode: boolean | null;
@@ -47,6 +48,7 @@ export function QrPreviewCard({
   const lowContrast = hasLowContrast(fg, bg);
 
   const styleKey = JSON.stringify(styleConfig ?? {});
+  const currentConfigKey = `${payload.trim()}::${styleKey}::${resolution}`;
 
   useEffect(() => {
     const seq = ++renderSeqRef.current;
@@ -89,7 +91,7 @@ export function QrPreviewCard({
           URL.revokeObjectURL(previewUrl);
           return;
         }
-        setArtifact({ svg: rendered.svg, svgPreviewUrl: previewUrl, verifiedDecode });
+        setArtifact({ configKey: currentConfigKey, svg: rendered.svg, svgPreviewUrl: previewUrl, verifiedDecode });
       } catch (err) {
         if (cancelled || renderSeqRef.current !== seq) return;
         setError(err instanceof Error ? err.message : 'Failed to render QR code.');
@@ -107,7 +109,14 @@ export function QrPreviewCard({
     };
   }, [payload, hasValidationError, styleKey, styleConfig, resolution, bg]);
 
-  const canDownload = Boolean(artifact && !pending && !error && !hasValidationError);
+  const canDownload = Boolean(
+    artifact &&
+      artifact.configKey === currentConfigKey &&
+      artifact.verifiedDecode !== false &&
+      !pending &&
+      !error &&
+      !hasValidationError,
+  );
 
   const handleDownloadSvg = () => {
     if (!artifact || !canDownload) return;

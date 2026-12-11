@@ -25,15 +25,22 @@ export function ScannerStudio({
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
+  const cameraSeqRef = useRef(0);
+  const decodingRef = useRef(false);
+  const modeRef = useRef<'upload' | 'camera'>('upload');
+  const mountedRef = useRef(true);
 
   const stopCamera = useCallback(() => {
+    cameraSeqRef.current += 1;
+    decodingRef.current = false;
     if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
+      window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
     stopMediaStream(streamRef.current);
@@ -41,63 +48,112 @@ export function ScannerStudio({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    setCameraActive(false);
+    if (mountedRef.current) {
+      setCameraActive(false);
+      setCameraStarting(false);
+    }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       stopCamera();
     };
   }, [stopCamera]);
 
   const startCamera = async () => {
+    if (cameraStarting || cameraActive || streamRef.current) {
+      return;
+    }
+
+    const seq = ++cameraSeqRef.current;
     setError('');
     setResult(null);
-    if (!navigator.mediaDevices?.getUserMedia) {
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setError('Camera access is not supported in this browser or context (HTTPS required).');
       return;
     }
+
+    setCameraStarting(true);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
-      streamRef.current = stream;
-      setCameraActive(true);
 
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      // Discard late-arriving stream if stopped, switched to upload, or unmounted while permission was pending
+      if (!mountedRef.current || cameraSeqRef.current !== seq || modeRef.current !== 'camera') {
+        stopMediaStream(stream);
+        return;
       }
 
-      timerRef.current = window.setInterval(async () => {
-        const video = videoRef.current;
-        if (!video || video.readyState < 2) return;
-        try {
-          const decoded = await decodeImageInBrowser(video);
-          if (decoded) {
-            setResult(decoded);
-            trackToolEvent('scan_success', { tool: toolSlug, format: decoded.format, mode: 'camera' });
-            stopCamera();
+      streamRef.current = stream;
+      setCameraActive(true);
+      setCameraStarting(false);
+
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+        await video.play();
+      }
+
+      if (!mountedRef.current || cameraSeqRef.current !== seq || modeRef.current !== 'camera') {
+        stopCamera();
+        return;
+      }
+
+      const scheduleNextScan = () => {
+        if (!mountedRef.current || cameraSeqRef.current !== seq || !streamRef.current) return;
+        timerRef.current = window.setTimeout(async () => {
+          if (!mountedRef.current || cameraSeqRef.current !== seq || !streamRef.current) return;
+          const activeVideo = videoRef.current;
+          if (!activeVideo || activeVideo.readyState < 2 || decodingRef.current) {
+            scheduleNextScan();
+            return;
           }
-        } catch {
-          // Continue scanning frames
-        }
-      }, 250);
+
+          decodingRef.current = true;
+          try {
+            const decoded = await decodeImageInBrowser(activeVideo);
+            if (!mountedRef.current || cameraSeqRef.current !== seq) return;
+            if (decoded) {
+              setResult(decoded);
+              trackToolEvent('scan_success', { tool: toolSlug, format: decoded.format, mode: 'camera' });
+              stopCamera();
+              return;
+            }
+          } catch {
+            // Continue scanning frames
+          } finally {
+            decodingRef.current = false;
+          }
+
+          scheduleNextScan();
+        }, 250);
+      };
+
+      scheduleNextScan();
     } catch (err) {
-      stopCamera();
-      setError(
-        err instanceof Error
-          ? `Camera permission denied or unavailable: ${err.message}`
-          : 'Camera permission denied or unavailable.',
-      );
+      if (cameraSeqRef.current === seq) {
+        stopCamera();
+        if (mountedRef.current) {
+          setError(
+            err instanceof Error
+              ? `Camera permission denied or unavailable: ${err.message}`
+              : 'Camera permission denied or unavailable.',
+          );
+        }
+      }
     }
   };
 
   const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    stopCamera();
     setError('');
     setResult(null);
 
@@ -154,6 +210,7 @@ export function ScannerStudio({
           <button
             type="button"
             onClick={() => {
+              modeRef.current = 'upload';
               stopCamera();
               setMode('upload');
             }}
@@ -167,7 +224,10 @@ export function ScannerStudio({
           </button>
           <button
             type="button"
-            onClick={() => setMode('camera')}
+            onClick={() => {
+              modeRef.current = 'camera';
+              setMode('camera');
+            }}
             className={`rounded-lg px-4 py-2 text-sm font-medium ${
               mode === 'camera'
                 ? 'bg-indigo-600 text-white'
@@ -197,9 +257,10 @@ export function ScannerStudio({
                 <button
                   type="button"
                   onClick={startCamera}
-                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                  disabled={cameraStarting}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  Start Camera
+                  {cameraStarting ? 'Starting Camera...' : 'Start Camera'}
                 </button>
               ) : (
                 <button
@@ -208,6 +269,15 @@ export function ScannerStudio({
                   className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
                 >
                   Stop Camera
+                </button>
+              )}
+              {cameraStarting && (
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Cancel
                 </button>
               )}
             </div>

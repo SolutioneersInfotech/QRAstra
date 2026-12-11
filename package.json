@@ -12,6 +12,9 @@
     "packages/*",
     "apps/*"
   ],
+  "overrides": {
+    "postcss": "^8.5.35"
+  },
   "scripts": {
     "build": "npm run build:packages && npm run build:apps",
     "build:packages": "npm run build -w @qrastra/shared && npm run build -w @qrastra/qr-engine && npm run build -w @qrastra/barcode-engine && npm run build -w @qrastra/scanner && npm run build -w @qrastra/db",

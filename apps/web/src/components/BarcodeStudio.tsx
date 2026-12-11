@@ -17,18 +17,19 @@ export function BarcodeStudio({ toolSlug = 'barcode-generator' }: { toolSlug?: s
   const [value, setValue] = useState('QRASTRA-2026');
   const [renderError, setRenderError] = useState('');
   const [pending, setPending] = useState(false);
-  const [renderedSvg, setRenderedSvg] = useState<string | null>(null);
+  const [renderedArtifact, setRenderedArtifact] = useState<{ svg: string; configKey: string } | null>(null);
   const [exporting, setExporting] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const seqRef = useRef(0);
 
   const validation = validateBarcodeValue(format, value);
+  const currentConfigKey = `${format}::${value.trim()}`;
 
   useEffect(() => {
     const seq = ++seqRef.current;
     const svg = svgRef.current;
     // Invalidate stale download artifacts immediately on every input/format change
-    setRenderedSvg(null);
+    setRenderedArtifact(null);
     setRenderError('');
 
     if (!svg || !validation.valid) {
@@ -44,13 +45,13 @@ export function BarcodeStudio({ toolSlug = 'barcode-generator' }: { toolSlug?: s
       .then(() => {
         if (cancelled || seqRef.current !== seq) return;
         const xml = new XMLSerializer().serializeToString(svg);
-        setRenderedSvg(xml);
+        setRenderedArtifact({ svg: xml, configKey: currentConfigKey });
         setRenderError('');
       })
       .catch((err) => {
         if (cancelled || seqRef.current !== seq) return;
         svg.innerHTML = '';
-        setRenderedSvg(null);
+        setRenderedArtifact(null);
         setRenderError(err instanceof Error ? err.message : 'Render error');
       })
       .finally(() => {
@@ -62,13 +63,19 @@ export function BarcodeStudio({ toolSlug = 'barcode-generator' }: { toolSlug?: s
     return () => {
       cancelled = true;
     };
-  }, [format, value, validation.valid]);
+  }, [format, value, validation.valid, currentConfigKey]);
 
-  const canDownload = Boolean(renderedSvg && validation.valid && !pending && !renderError);
+  const canDownload = Boolean(
+    renderedArtifact &&
+      renderedArtifact.configKey === currentConfigKey &&
+      validation.valid &&
+      !pending &&
+      !renderError,
+  );
 
   const downloadSvg = () => {
-    if (!renderedSvg || !canDownload) return;
-    const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${renderedSvg}`], {
+    if (!renderedArtifact || !canDownload) return;
+    const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${renderedArtifact.svg}`], {
       type: 'image/svg+xml;charset=utf-8',
     });
     triggerBlobDownload(blob, `barcode-${format.toLowerCase()}.svg`);
@@ -76,10 +83,10 @@ export function BarcodeStudio({ toolSlug = 'barcode-generator' }: { toolSlug?: s
   };
 
   const downloadPng = async () => {
-    if (!renderedSvg || !canDownload) return;
+    if (!renderedArtifact || !canDownload) return;
     setExporting(true);
     try {
-      const blob = await exportSvgToRasterBlob(renderedSvg, 1200, 480, 'png', '#ffffff');
+      const blob = await exportSvgToRasterBlob(renderedArtifact.svg, 1200, 480, 'png', '#ffffff');
       triggerBlobDownload(blob, `barcode-${format.toLowerCase()}.png`);
       trackToolEvent('export_downloaded', { tool: toolSlug, format: 'png' });
     } catch (err) {
