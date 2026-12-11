@@ -1,0 +1,23 @@
+name = "qrastra-api"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+
+[vars]
+FEATURE_GATE_A_STATIC = "true"
+FEATURE_GATE_B_SMART_LINKS = "false"
+FEATURE_GATE_C_PUBLIC_REDIRECTS = "false"
+TURNSTILE_REQUIRED = "true"
+WEBRISK_REQUIRED = "true"
+REDIRECT_BASE_URL = "https://qras.to"
+ALLOWED_ORIGINS = "https://qrastra.com"
+
+# Configure in Cloudflare Dashboard / wrangler secret:
+# AUTH_ISSUER
+# AUTH_AUDIENCE
+# AUTH_JWKS_URI
+# TURNSTILE_SECRET_KEY
+# WEBRISK_API_KEY
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "qrastra-db"
+# database_id = "<YOUR_D1_DATABASE_ID>"

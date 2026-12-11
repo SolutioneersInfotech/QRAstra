@@ -1,0 +1,36 @@
+{
+  "name": "qrastra-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "packageManager": "npm@10.9.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build:packages && npm run build:apps",
+    "build:packages": "npm run build -w @qrastra/shared && npm run build -w @qrastra/qr-engine && npm run build -w @qrastra/barcode-engine && npm run build -w @qrastra/scanner && npm run build -w @qrastra/db",
+    "build:apps": "npm run build -w @qrastra/api && npm run build -w @qrastra/redirect && npm run build -w @qrastra/web",
+    "build:web": "npm run build -w @qrastra/shared && npm run build -w @qrastra/qr-engine && npm run build -w @qrastra/barcode-engine && npm run build -w @qrastra/scanner && npm run build -w @qrastra/web",
+    "build:api": "npm run build -w @qrastra/shared && npm run build -w @qrastra/db && npm run build -w @qrastra/api",
+    "build:redirect": "npm run build -w @qrastra/shared && npm run build -w @qrastra/db && npm run build -w @qrastra/redirect",
+    "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/qr-engine/tsconfig.json && tsc --noEmit -p packages/barcode-engine/tsconfig.json && tsc --noEmit -p packages/scanner/tsconfig.json && tsc --noEmit -p packages/db/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/redirect/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250405.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.15.0",
+    "better-sqlite3": "^11.9.1",
+    "drizzle-kit": "^0.30.6",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.2",
+    "wrangler": "^4.10.0"
+  }
+}

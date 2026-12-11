@@ -1,0 +1,12 @@
+name = "qrastra-redirect"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+
+[vars]
+FEATURE_GATE_C_PUBLIC_REDIRECTS = "false"
+
+# Configure dedicated redirect domain + D1 binding before activating Gate C:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "qrastra-db"
+# database_id = "<YOUR_D1_DATABASE_ID>"
