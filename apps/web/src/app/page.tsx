@@ -1,13 +1,25 @@
 import { StaticQrStudio } from '@/components/StaticQrStudio';
+import { ToolSeoContent } from '@/components/ToolSeoContent';
+import { getToolBySlug } from '@/config/tools';
 import { buildPageMetadata } from '@/lib/site';
 
+const tool = getToolBySlug('home');
 export const metadata = buildPageMetadata({
-  title: 'Free QR Code Generator',
-  description:
-    'Generate static QR codes for URLs, WiFi, vCard, WhatsApp, UPI, and text completely inside your browser with SVG and PNG exports.',
+  title: tool.title,
+  description: tool.description,
   path: '/',
 });
 
 export default function HomePage() {
-  return <StaticQrStudio />;
+  return (
+    <>
+      <StaticQrStudio
+        initialType="url"
+        heading={tool.title}
+        subheading={tool.description}
+        toolSlug="home"
+      />
+      <ToolSeoContent slug="home" />
+    </>
+  );
 }

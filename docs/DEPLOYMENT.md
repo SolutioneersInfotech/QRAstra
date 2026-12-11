@@ -1,20 +1,37 @@
-# Deployment & Delivery Gates
+# Deployment, SEO & Monetization Configuration
 
-## Independent Deployments
+## Gate A Static MVP Deployment (`apps/web`)
 
-1. **`apps/web` (Cloudflare Pages / Static Host):**
-   - Build: `npm run build:web` -> outputs static bundle to `apps/web/out/`.
-   - Works standalone even when `apps/api` and `apps/redirect` are offline.
-2. **`apps/api` (Cloudflare Worker):**
-   - Apply D1 migrations: `npx wrangler d1 migrations apply qrastra-db` (using `packages/db/migrations/0001_init.sql`).
-   - Configure secrets: `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URI`, `TURNSTILE_SECRET_KEY`, `WEBRISK_API_KEY`.
-   - Deploy: `cd apps/api && npx wrangler deploy`.
-3. **`apps/redirect` (Dedicated Cloudflare Worker on Separate Domain):**
-   - Bind the same `DB` (Cloudflare D1) database and attach a dedicated redirect domain (e.g., `qras.to`).
-   - Deploy: `cd apps/redirect && npx wrangler deploy`.
+The current production target is the **browser-only static MVP** emitted to `apps/web/out/` for `https://qrastra.solutioneers.in`.
 
-## Delivery Gates
+### Option 1: Cloudflare Pages
+- **Build command:** `npm ci && npm run build:web`
+- **Build output directory:** `apps/web/out`
+- **Security headers:** Automatically applied from `apps/web/public/_headers` (copied into `apps/web/out/_headers`).
+- **Preview branches:** Set `NEXT_PUBLIC_ALLOW_INDEXING=false` on preview environments so `robots.txt` disallows crawling and pages emit `noindex, nofollow`.
 
-- **Gate A (`FEATURE_GATE_A_STATIC=true`):** Browser-only static QR, barcode, scanner, bulk CSV, templates, WhatsApp, UTM, URL codec, sticker sheet, and vCard tools.
-- **Gate B (`FEATURE_GATE_B_SMART_LINKS=true`):** Authenticated smart links, dynamic QR codes, basic analytics, and `/dashboard`.
-- **Gate C (`FEATURE_GATE_C_PUBLIC_REDIRECTS=true`):** Public `302` resolution on `apps/redirect`. Keep `false` until Turnstile, Web Risk, D1 bindings, and dedicated redirect domain DNS are verified.
+### Option 2: Cloudflare Workers Static Assets
+- Uses `apps/web/wrangler.toml` (`assets = { directory = "./out", not_found_handling = "404-page" }`).
+- Deploy after building: `npm run build:web && cd apps/web && npx wrangler deploy`.
+
+## Build Environment Variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | `https://qrastra.solutioneers.in` | Canonical URL & sitemap origin |
+| `NEXT_PUBLIC_ALLOW_INDEXING` | `true` | Set `false` on preview builds |
+| `NEXT_PUBLIC_CONTACT_EMAIL` | `support@solutioneers.in` | Public support address |
+| `NEXT_PUBLIC_ADSENSE_ENABLED` | `false` | Master switch for Google AdSense |
+| `NEXT_PUBLIC_ADSENSE_PUBLISHER_ID` | `""` | AdSense `ca-pub-...` ID |
+| `NEXT_PUBLIC_ADSENSE_SLOT_*` | `""` | Per-placement AdSense slot IDs |
+| `NEXT_PUBLIC_ANALYTICS_ENABLED` | `false` | Master switch for GA4 |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | `""` | GA4 `G-...` measurement ID |
+| `NEXT_PUBLIC_GSC_VERIFICATION` | `""` | Google Search Console verification meta token |
+
+## Search Console, `ads.txt`, Consent & AdSense
+1. **Google Search Console:** Set `NEXT_PUBLIC_GSC_VERIFICATION` and submit `https://qrastra.solutioneers.in/sitemap.xml`.
+2. **`ads.txt`:** Update `apps/web/public/ads.txt` with your verified `pub-...` publisher ID before enabling ads.
+3. **Consent & AdSense:** `ConsentProvider` blocks AdSense/GA4 script loading until explicit consent is recorded; ads are disabled by default and never render on `/privacy` or `/terms`.
+
+## Future Gates B & C (Preserved, Not Deployed)
+- `apps/api`, `apps/redirect`, and `packages/db` remain in the repository with `FEATURE_GATE_B_SMART_LINKS=false` and `FEATURE_GATE_C_PUBLIC_REDIRECTS=false` until separately authorized.

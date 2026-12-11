@@ -1,32 +1,30 @@
 import type { MetadataRoute } from 'next';
-import { SITE_URL } from '@/lib/site';
+import { TOOL_REGISTRY } from '@/config/tools';
+import { siteConfig } from '@/lib/site';
 
 export const dynamic = 'force-static';
 
-const INDEXABLE_ROUTES = [
-  '/',
-  '/barcode/',
-  '/scanner/',
-  '/url-shortener/',
-  '/dynamic-qr-code-generator/',
-  '/bulk-qr-code-generator/',
-  '/qr-code-analytics/',
-  '/qr-code-templates/',
-  '/whatsapp-link-generator/',
-  '/utm-builder/',
-  '/url-encoder-decoder/',
-  '/qr-code-sticker-generator/',
-  '/qr-code-for-business-card/',
-  '/pricing/',
-  '/report-abuse/',
-];
+const STATIC_TRUST_ROUTES = ['/about/', '/privacy/', '/terms/', '/help/', '/contact/'];
 
 export default function sitemap(): MetadataRoute.Sitemap {
+  if (!siteConfig.allowIndexing) {
+    return [];
+  }
+
   const now = new Date();
-  return INDEXABLE_ROUTES.map((route) => ({
-    url: `${SITE_URL}${route}`,
+  const toolEntries: MetadataRoute.Sitemap = TOOL_REGISTRY.filter((t) => t.includeInSitemap).map((t) => ({
+    url: `${siteConfig.siteUrl}${t.path === '/' ? '/' : `${t.path}/`}`,
     lastModified: now,
-    changeFrequency: route === '/' ? 'weekly' : 'monthly',
-    priority: route === '/' ? 1.0 : 0.8,
+    changeFrequency: t.path === '/' ? 'weekly' : 'monthly',
+    priority: t.path === '/' ? 1.0 : 0.8,
   }));
+
+  const trustEntries: MetadataRoute.Sitemap = STATIC_TRUST_ROUTES.map((route) => ({
+    url: `${siteConfig.siteUrl}${route}`,
+    lastModified: now,
+    changeFrequency: 'yearly',
+    priority: 0.4,
+  }));
+
+  return [...toolEntries, ...trustEntries];
 }
