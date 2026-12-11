@@ -19,17 +19,23 @@
     "build:web": "npm run build -w @qrastra/shared && npm run build -w @qrastra/qr-engine && npm run build -w @qrastra/barcode-engine && npm run build -w @qrastra/scanner && npm run build -w @qrastra/web",
     "build:api": "npm run build -w @qrastra/shared && npm run build -w @qrastra/db && npm run build -w @qrastra/api",
     "build:redirect": "npm run build -w @qrastra/shared && npm run build -w @qrastra/db && npm run build -w @qrastra/redirect",
-    "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/qr-engine/tsconfig.json && tsc --noEmit -p packages/barcode-engine/tsconfig.json && tsc --noEmit -p packages/scanner/tsconfig.json && tsc --noEmit -p packages/db/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/redirect/tsconfig.json",
+    "lint": "eslint packages apps/api/src apps/redirect/src apps/web/src tests",
+    "typecheck": "npm run build:packages && tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/qr-engine/tsconfig.json && tsc --noEmit -p packages/barcode-engine/tsconfig.json && tsc --noEmit -p packages/scanner/tsconfig.json && tsc --noEmit -p packages/db/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/redirect/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250405.0",
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.0",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.15.0",
     "better-sqlite3": "^11.9.1",
     "drizzle-kit": "^0.30.6",
+    "eslint": "^10.16.0",
     "typescript": "^5.8.3",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^3.1.2",
     "wrangler": "^4.10.0"
   }

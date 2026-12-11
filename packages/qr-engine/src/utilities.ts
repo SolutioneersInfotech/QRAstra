@@ -1,4 +1,5 @@
-import { generateQrMatrix, type QrErrorCorrectionLevel } from './qr.js';
+import { generateQrMatrix, MIN_QUIET_ZONE_MODULES, type QrErrorCorrectionLevel } from './qr.js';
+import { escapeXml, sanitizeHexColor } from './render.js';
 
 export interface UtmParamsInput {
   baseUrl: string;
@@ -59,16 +60,9 @@ export interface StickerSheetOptions {
   errorCorrectionLevel?: QrErrorCorrectionLevel;
 }
 
-function escapeXml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /**
- * Generates a print-ready A4/Letter SVG sticker sheet with cut guides and optional labels.
+ * Generates a print-ready A4/Letter SVG sticker sheet with cut guides,
+ * optional labels, and a guaranteed 4-module quiet zone around every QR code.
  */
 export function buildStickerSheetSvg(
   items: StickerSheetItem[],
@@ -80,8 +74,8 @@ export function buildStickerSheetSvg(
   const pageH = options.pageHeightMm ?? 297;
   const margin = options.marginMm ?? 10;
   const gap = options.gapMm ?? 6;
-  const fg = options.foreground ?? '#0f172a';
-  const bg = options.background ?? '#ffffff';
+  const fg = sanitizeHexColor(options.foreground, '#0f172a');
+  const bg = sanitizeHexColor(options.background, '#ffffff');
   const ecl = options.errorCorrectionLevel ?? 'M';
 
   const cellW = (pageW - margin * 2 - gap * (cols - 1)) / cols;
@@ -97,23 +91,26 @@ export function buildStickerSheetSvg(
     const y = margin + row * (cellH + gap);
 
     const labelHeight = item.label ? 6 : 0;
-    const qrBoxSize = Math.min(cellW - 6, cellH - 6 - labelHeight);
+    const qrBoxSize = Math.min(cellW - 4, cellH - 4 - labelHeight);
     const qrX = x + (cellW - qrBoxSize) / 2;
-    const qrY = y + 3;
+    const qrY = y + 2;
 
     const matrix = generateQrMatrix(item.payload, ecl);
-    const modSize = qrBoxSize / matrix.size;
+    const totalModules = matrix.size + MIN_QUIET_ZONE_MODULES * 2;
+    const modSize = qrBoxSize / totalModules;
+    const quietOffset = MIN_QUIET_ZONE_MODULES * modSize;
+
     let rects = '';
     for (let r = 0; r < matrix.size; r++) {
       for (let c = 0; c < matrix.size; c++) {
         if (matrix.modules[r * matrix.size + c]) {
-          rects += `<rect x="${(qrX + c * modSize).toFixed(3)}" y="${(qrY + r * modSize).toFixed(3)}" width="${modSize.toFixed(3)}" height="${modSize.toFixed(3)}" fill="${escapeXml(fg)}"/>`;
+          rects += `<rect x="${(qrX + quietOffset + c * modSize).toFixed(3)}" y="${(qrY + quietOffset + r * modSize).toFixed(3)}" width="${modSize.toFixed(3)}" height="${modSize.toFixed(3)}" fill="${escapeXml(fg)}"/>`;
         }
       }
     }
 
     const labelSvg = item.label
-      ? `<text x="${(x + cellW / 2).toFixed(2)}" y="${(qrY + qrBoxSize + 5).toFixed(2)}" text-anchor="middle" font-family="sans-serif" font-size="3.4" font-weight="600" fill="${escapeXml(fg)}">${escapeXml(item.label.slice(0, 32))}</text>`
+      ? `<text x="${(x + cellW / 2).toFixed(2)}" y="${(qrY + qrBoxSize + 4.5).toFixed(2)}" text-anchor="middle" font-family="sans-serif" font-size="3.4" font-weight="600" fill="${escapeXml(fg)}">${escapeXml(item.label.slice(0, 32))}</text>`
       : '';
 
     cells.push(
@@ -126,7 +123,7 @@ export function buildStickerSheetSvg(
   }
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${pageW} ${pageH}" width="${pageW}mm" height="${pageH}mm">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${pageW} ${pageH}" width="${pageW}mm" height="${pageH}mm" role="img" aria-label="QR Sticker Sheet">` +
     `<rect width="${pageW}" height="${pageH}" fill="#ffffff"/>` +
     cells.join('') +
     `</svg>`

@@ -3,6 +3,11 @@ dist/
 .next/
 out/
 .wrangler/
+.wrangler-dry/
+test-results/
+playwright-report/
+blob-report/
+.eslintcache
 .env
 .env.*
 !.env.example

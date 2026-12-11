@@ -3,25 +3,41 @@
  * Adapted from timoheimonen/qrturbo (MIT License, Copyright (c) 2025 Timo Heimonen).
  */
 
+export const MAX_BULK_CSV_ROWS = 500;
+export const MAX_BULK_CSV_BYTES = 1_048_576; // 1 MiB
+
 const FORMULA_START = /^[=+\-@\t\r]/;
 const NEEDS_QUOTES = /[",\r\n]/;
 
 export interface ParsedCsv {
   headers: string[];
   rows: string[][];
+  truncated: boolean;
+  error?: string;
 }
 
-export function parseCsv(text: string, maxRows = 10000): ParsedCsv {
+export function parseCsv(text: string, maxRows = MAX_BULK_CSV_ROWS): ParsedCsv {
+  const safeMaxRows = Math.max(1, Math.min(MAX_BULK_CSV_ROWS, maxRows));
+  const byteLength = new TextEncoder().encode(text).length;
+  if (byteLength > MAX_BULK_CSV_BYTES) {
+    return {
+      headers: [],
+      rows: [],
+      truncated: false,
+      error: `CSV input (${Math.round(byteLength / 1024)} KB) exceeds the 1 MB browser processing limit.`,
+    };
+  }
+
   const clean = text.startsWith('\uFEFF') ? text.slice(1) : text;
-  if (!clean.trim()) return { headers: [], rows: [] };
+  if (!clean.trim()) return { headers: [], rows: [], truncated: false };
 
   const delimiter = detectDelimiter(clean);
-  const records = splitRecords(clean, delimiter, maxRows + 1);
-  if (records.length === 0) return { headers: [], rows: [] };
+  const { records, hitLimit } = splitRecords(clean, delimiter, safeMaxRows + 1);
+  if (records.length === 0) return { headers: [], rows: [], truncated: false };
 
   const headers = records[0]!.map((h) => h.trim());
   const rows = records.slice(1).filter((r) => r.some((cell) => cell.trim() !== ''));
-  return { headers, rows };
+  return { headers, rows, truncated: hitLimit };
 }
 
 function detectDelimiter(sample: string): string {
@@ -39,11 +55,16 @@ function detectDelimiter(sample: string): string {
   return best;
 }
 
-function splitRecords(text: string, delimiter: string, maxRecords: number): string[][] {
+function splitRecords(
+  text: string,
+  delimiter: string,
+  maxRecords: number,
+): { records: string[][]; hitLimit: boolean } {
   const records: string[][] = [];
   let row: string[] = [];
   let field = '';
   let inQuotes = false;
+  let hitLimit = false;
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
@@ -72,17 +93,20 @@ function splitRecords(text: string, delimiter: string, maxRecords: number): stri
       records.push(row);
       row = [];
       field = '';
-      if (records.length >= maxRecords) break;
+      if (records.length >= maxRecords) {
+        hitLimit = i < text.length - 1;
+        break;
+      }
     } else {
       field += ch;
     }
   }
 
-  if (field.length > 0 || row.length > 0) {
+  if (!hitLimit && (field.length > 0 || row.length > 0)) {
     row.push(field);
     records.push(row);
   }
-  return records;
+  return { records, hitLimit };
 }
 
 export function escapeCsvCell(value: string): string {

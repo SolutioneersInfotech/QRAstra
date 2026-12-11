@@ -1,23 +1,39 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { SiteChrome } from '@/components/SiteChrome';
-import { SITE_URL } from '@/lib/site';
+import { ThemeProvider } from '@/components/ThemeProvider';
+import { ConsentProvider } from '@/shared/consent/ConsentProvider';
+import { AdSenseScript } from '@/shared/ads/AdSenseScript';
+import { AnalyticsScript } from '@/shared/analytics/AnalyticsScript';
+import { siteConfig } from '@/lib/site';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+  metadataBase: new URL(siteConfig.siteUrl),
   title: {
-    default: 'QRAstra — QR Code Generator, Smart Links & Dynamic QR',
+    default: 'QRAstra — Free QR Code, Barcode & Scanner Utilities',
     template: '%s | QRAstra',
   },
   description:
-    'Free browser-only QR code generator, barcode generator, local QR scanner, bulk CSV QR builder, and authenticated smart links & dynamic QR codes.',
+    'Generate verified QR codes, retail barcodes, and printable sticker sheets or scan codes locally in your browser with zero server uploads.',
+  icons: {
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
+  },
+  ...(siteConfig.gscVerification
+    ? { verification: { google: siteConfig.gscVerification } }
+    : {}),
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
-        <SiteChrome>{children}</SiteChrome>
+        <ThemeProvider>
+          <ConsentProvider>
+            <AdSenseScript />
+            <AnalyticsScript />
+            <SiteChrome>{children}</SiteChrome>
+          </ConsentProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

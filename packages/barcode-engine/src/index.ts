@@ -1,5 +1,6 @@
 /**
- * Barcode validation and checksum helpers adapted from KurutoDenzeru/Barcoda (MIT License, Copyright (c) 2026 Kuruto Denzeru).
+ * Barcode validation, checksum helpers, and SVG/PNG rendering
+ * adapted from KurutoDenzeru/Barcoda (MIT License, Copyright (c) 2026 Kuruto Denzeru).
  */
 
 export type BarcodeFormat =
@@ -23,6 +24,8 @@ export interface BarcodeValidation {
   message: string;
 }
 
+export const MAX_BARCODE_VALUE_LENGTH = 80;
+
 const DIGITS_ONLY = /^\d+$/;
 const CODE39_ALLOWED = /^[0-9A-Z \-.$/+%]*$/;
 const CODABAR_ALLOWED = /^[A-D][0-9$:/.+-]*[A-D]?$/i;
@@ -41,6 +44,13 @@ export function validateBarcodeValue(format: BarcodeFormat, value: string): Barc
 
   if (!trimmed) {
     return { valid: false, variant: 'info', message: 'Add a value to preview the barcode.' };
+  }
+  if (trimmed.length > MAX_BARCODE_VALUE_LENGTH) {
+    return {
+      valid: false,
+      variant: 'error',
+      message: `Barcode value must not exceed ${MAX_BARCODE_VALUE_LENGTH} characters.`,
+    };
   }
 
   switch (format) {
@@ -160,6 +170,38 @@ export async function renderBarcodeToSvgElement(
     displayValue: options.displayValue ?? true,
     lineColor: options.lineColor ?? '#0f172a',
     background: options.background ?? '#ffffff',
-    margin: 10,
+    margin: 12,
   });
+}
+
+/**
+ * Converts a rendered barcode SVGElement into a downloadable PNG Blob in the browser.
+ */
+export async function exportBarcodeSvgToPngBlob(svgElement: SVGElement, scale = 2): Promise<Blob> {
+  const xml = new XMLSerializer().serializeToString(svgElement);
+  const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not rasterize barcode SVG.'));
+      el.src = url;
+    });
+    const w = Math.max(200, Math.round((img.naturalWidth || 360) * scale));
+    const h = Math.max(80, Math.round((img.naturalHeight || 140) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG export failed.'))), 'image/png');
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
